@@ -142,6 +142,10 @@ To build an extra branch temporarily (for example `redesign`), pass the full lis
 
 Do not add extra branches to the Reset workflow; it hard-resets the branches it knows about to `production`.
 
+Composer dependencies are installed with `--no-dev`, so anything needed at runtime must be in `require`, not `require-dev`.
+
+After the NPM build, we remove `node_modules` to save runner disk space, because the VIP deploy script copies the whole workspace. We only do this when `.deployignore` (or `.gitignore` if there is no `.deployignore`) excludes `node_modules`. To keep `node_modules` regardless, set `remove_node_modules: false`.
+
 ### Mirror Source
 
 Push the current source branch to a WordPress VIP mirror repository.

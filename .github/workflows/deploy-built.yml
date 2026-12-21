@@ -12,6 +12,14 @@ on:
         required: false
         type: string
         default: '["production","preprod","develop","test1","test2","test3","test4","test5"]'
+      remove_node_modules:
+        description: >-
+          Remove node_modules after the NPM build to save runner disk space.
+          Only applied when .deployignore (or .gitignore if there is no
+          .deployignore) already excludes node_modules from the deploy.
+        required: false
+        type: boolean
+        default: true
     secrets:
       COMPOSER_AUTH:
         required: true
@@ -40,13 +48,42 @@ jobs:
       - name: Composer self-update
         run: sudo composer self-update
       - name: Install dependencies
-        run: composer install --prefer-dist --no-progress --no-interaction --optimize-autoloader --dev --ignore-platform-req=php
+        run: composer install --prefer-dist --no-progress --no-interaction --optimize-autoloader --no-dev --ignore-platform-req=php
 
       # setup JS deps
       - name: Install NPM dependencies
         run: npm ci
       - name: NPM build
         run: npm run build
+      # deploy.sh copies the whole workspace before applying .deployignore, so drop
+      # node_modules once the build is done to avoid running out of disk on the runner.
+      # Only removed if the deploy ignore rules already exclude it.
+      - name: Remove node_modules
+        if: inputs.remove_node_modules
+        run: |
+          if [ ! -d node_modules ]; then
+            echo "No node_modules directory; nothing to remove."
+            exit 0
+          fi
+
+          # deploy.sh uses .deployignore as the only ignore file when it exists,
+          # otherwise the repository's .gitignore rules apply.
+          if [ -f .deployignore ]; then
+            ignore_source=".deployignore"
+            check_dir="$(mktemp -d)"
+            git -C "$check_dir" init -q
+            cp .deployignore "$check_dir/.gitignore"
+          else
+            ignore_source=".gitignore"
+            check_dir="."
+          fi
+
+          if git -C "$check_dir" check-ignore -q --no-index node_modules/; then
+            rm -rf node_modules
+            echo "Removed node_modules (excluded from the deploy by $ignore_source)."
+          else
+            echo "::warning::node_modules is not excluded by $ignore_source, so it is deployed to the -built branch; leaving it in place."
+          fi
 
       # create a deployment artifact
       - name: Create build directory
