@@ -40,13 +40,17 @@ jobs:
       - name: Composer self-update
         run: sudo composer self-update
       - name: Install dependencies
-        run: composer install --prefer-dist --no-progress --no-interaction --optimize-autoloader --dev --ignore-platform-req=php
+        run: composer install --prefer-dist --no-progress --no-interaction --optimize-autoloader --no-dev --ignore-platform-req=php
 
       # setup JS deps
       - name: Install NPM dependencies
         run: npm ci
       - name: NPM build
         run: npm run build
+      # deploy.sh copies the whole workspace before applying .deployignore, so drop
+      # node_modules once the build is done to avoid running out of disk on the runner.
+      - name: Remove node_modules
+        run: rm -rf node_modules
 
       # create a deployment artifact
       - name: Create build directory
