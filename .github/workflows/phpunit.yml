@@ -7,6 +7,14 @@ on:
         required: false
         type: boolean
         default: false
+      upload_coverage_artifact:
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      coverage_artifact_name:
+        description: Name of the coverage artifact uploaded when upload_coverage_artifact is true.
+        value: ${{ jobs.phpunit.outputs.coverage_artifact_name }}
     secrets:
       COMPOSER_AUTH:
         required: true
@@ -15,6 +23,8 @@ jobs:
   phpunit:
     name: PHPUnit
     runs-on: ubuntu-latest
+    outputs:
+      coverage_artifact_name: phpunit-coverage
     env:
       COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{secrets.COMPOSER_AUTH}}"} }' # [tl! **
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -38,9 +48,38 @@ jobs:
           coverage: xdebug
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-progress --no-interaction --optimize-autoloader --ignore-platform-req=php
-      - name: PHPUnit
+      # install-wp-tests.sh skips downloading WordPress and the test library when these directories exist.
+      # The key includes the latest WordPress release so callers installing `latest` never get a stale copy.
+      - name: Get latest WordPress version
+        id: wp-version
         run: |
-          composer run phpunit
+          version="$( curl -fsS https://api.wordpress.org/core/version-check/1.7/ | jq -r '.offers[0].version' )" || version=""
+          echo "version=${version:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: Cache WordPress test library
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            /tmp/wordpress
+            /tmp/wordpress-tests-lib
+          key: ${{ runner.os }}-wp-tests-${{ steps.wp-version.outputs.version }}-${{ hashFiles('composer.json', 'tests/phpunit/install-wp-tests.sh') }}
+      - name: PHPUnit
+        env:
+          UPLOAD_COVERAGE_ARTIFACT: ${{ inputs.upload_coverage_artifact }}
+        run: |
+          if [ "$UPLOAD_COVERAGE_ARTIFACT" = "true" ]; then
+            composer run phpunit -- --coverage-clover tests/phpunit/clover.xml
+          else
+            composer run phpunit
+          fi
+      - name: Upload coverage report
+        if: ${{ !cancelled() && inputs.upload_coverage_artifact }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phpunit-coverage
+          path: |
+            tests/phpunit/coverage
+            tests/phpunit/clover.xml
+          if-no-files-found: error
       - name: Commit coverage report
         if: ${{ inputs.commit_coverage }}
         env:

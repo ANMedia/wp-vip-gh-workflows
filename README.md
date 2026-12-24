@@ -196,6 +196,19 @@ Run the PHP and JS linters. Requires commands like:
 
 Execute PHPUnit tests via `composer run phpunit`
 
+The WordPress core and test library downloaded by `install-wp-tests.sh` (`/tmp/wordpress` and `/tmp/wordpress-tests-lib`) are cached. The cache key combines the latest WordPress release with a hash of `composer.json` and `tests/phpunit/install-wp-tests.sh`, so a new WordPress release, or a change to the pinned version, downloads a fresh copy.
+
+Set the optional `upload_coverage_artifact` input to `true` to also write a Clover report to `tests/phpunit/clover.xml` and upload it, together with the HTML report in `tests/phpunit/coverage`, as an artifact. The artifact name is available as the `coverage_artifact_name` workflow output. This appends `-- --coverage-clover tests/phpunit/clover.xml` to `composer run phpunit`, so the `phpunit` Composer script must end with the PHPUnit command and write its HTML report to `tests/phpunit/coverage`.
+
+```yaml
+    do-phpunit:
+        uses: ANMedia/wp-vip-gh-workflows/.github/workflows/phpunit.yml@<commit sha> # <release>
+        with:
+            upload_coverage_artifact: true
+        secrets:
+            COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}
+```
+
 ### Jest
 
 Execute JavaScript unit tests after installing npm dependencies.
